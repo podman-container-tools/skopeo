@@ -25,11 +25,11 @@ const (
 	// A repository with a path with multiple components in it which
 	// contains multiple tags, preferably with some tags pointing to
 	// manifest lists, and with some tags that don't.
-	pullableRepo = "registry.k8s.io/coredns/coredns"
+	pullableRepo = "quay.io/libpod/synctest"
 	// A tagged image in the repository that we can inspect and copy.
-	pullableTaggedImage = "registry.k8s.io/coredns/coredns:v1.6.6"
+	pullableTaggedImage = "quay.io/libpod/synctest:single"
 	// A tagged manifest list in the repository that we can inspect and copy.
-	pullableTaggedManifestList = "registry.k8s.io/coredns/coredns:v1.8.0"
+	pullableTaggedManifestList = "quay.io/libpod/synctest:manifest"
 	// A repository containing multiple tags, some of which are for
 	// manifest lists, and which includes a "latest" tag.  We specify the
 	// name here without a tag.
@@ -193,7 +193,7 @@ func (s *syncSuite) TestPreserveDigests() {
 	require.NoError(t, err)
 
 	assertSkopeoFails(t, ".*Instructed to preserve digests.*",
-		"copy", "--retry-times", "3", "--all", "--preserve-digests", "--format=oci", "docker://"+image, "dir:"+tmpDir)
+		"copy", "--retry-times", "3", "--all", "--preserve-digests", "--format=v2s2", "docker://"+image, "dir:"+tmpDir)
 }
 
 func (s *syncSuite) TestScoped() {
@@ -323,12 +323,12 @@ func (s *syncSuite) TestYamlRegex2Dir() {
 	dir1 := path.Join(tmpDir, "dir1")
 
 	yamlConfig := `
-registry.k8s.io:
+quay.io:
   images-by-tag-regex:
-    pause: ^[12]\.0$  # regex string test
+    libpod/synctest: ^single$  # regex string test
 `
-	// the       ↑    regex strings always matches only 2 images
-	nTags := 2
+	// the       ↑    regex strings always matches only 1 image
+	nTags := 1
 	assert.NotZero(t, nTags)
 
 	yamlFile := path.Join(tmpDir, "registries.yaml")
@@ -344,10 +344,10 @@ func (s *syncSuite) TestYamlDigest2Dir() {
 	dir1 := path.Join(tmpDir, "dir1")
 
 	yamlConfig := `
-registry.k8s.io:
+quay.io:
   images:
-    pause:
-    - sha256:59eec8837a4d942cc19a52b8c09ea75121acc38114a2c68b98983ce9356b8610
+    libpod/synctest:
+    - sha256:9a02d613f3a6d99870f9a9dd74a8cd2fe7cd1e61ff8d0b44381464e26b8b8d0d
 `
 	yamlFile := path.Join(tmpDir, "registries.yaml")
 	err := os.WriteFile(yamlFile, []byte(yamlConfig), 0o644)
@@ -362,21 +362,12 @@ func (s *syncSuite) TestYaml2Dir() {
 	dir1 := path.Join(tmpDir, "dir1")
 
 	yamlConfig := `
-registry.k8s.io:
-  images:
-    coredns/coredns:
-      - v1.8.0
-      - v1.7.1
-    k8s-dns-kube-dns:
-      - 1.14.12
-      - 1.14.13
-    pause:
-      - latest
-
 quay.io:
   images:
     quay/busybox:
-      - latest`
+      - latest
+    libpod/synctest:
+      - manifest`
 
 	// get the number of tags
 	re := regexp.MustCompile(`^ +- +[^:/ ]+`)
