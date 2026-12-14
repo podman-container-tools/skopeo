@@ -83,6 +83,13 @@ func TestParseMultiArch(t *testing.T) {
 			expectError: false,
 		},
 		{
+			name:              "platformless instance selector",
+			input:             "/",
+			expectedSelection: copy.CopySpecificImages,
+			expectedPlatforms: []copy.InstancePlatformFilter{{}},
+			expectError:       false,
+		},
+		{
 			name:        "invalid option",
 			input:       "invalid",
 			expectError: true,
