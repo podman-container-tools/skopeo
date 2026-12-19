@@ -213,7 +213,7 @@ func (opts *inspectOptions) run(args []string, stdout io.Writer) (retErr error) 
 				}
 			}
 			if fatalFailure {
-				return fmt.Errorf("determining repository tags: %w", err)
+				return fmt.Errorf("determining repository tags: %w (use --no-tags to skip listing repository tags)", err)
 			}
 			slog.Warn("Registry disallows tag list retrieval; skipping")
 		}
