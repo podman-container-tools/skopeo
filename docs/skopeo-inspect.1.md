@@ -93,7 +93,7 @@ The password to access the registry.
 
 **--no-tags**, **-n**
 
-Do not list the available tags from the repository in the output. When `true`, the `RepoTags` array will be empty.  Defaults to `false`, which includes all available tags.
+Do not list the available tags from the repository in the output. When `true`, the `RepoTags` array will be empty.  Defaults to `false`, which includes all available tags.  Listing tags contacts the repository in the image reference and does not use registries.conf remaps or mirrors, so in setups where only a remapped or mirrored registry is reachable, use this option to avoid contacting the original registry for the tag list.
 
 **--manifest-digest**=_algorithm_ **EXPERIMENTAL**
 
