@@ -97,6 +97,9 @@ func (opts *standaloneVerifyOptions) run(args []string, stdout io.Writer) error 
 	manifestPath := args[0]
 	expectedDockerReference := args[1]
 	expectedFingerprints := strings.Split(args[2], ",")
+	for i := range expectedFingerprints {
+		expectedFingerprints[i] = strings.TrimSpace(expectedFingerprints[i])
+	}
 	signaturePath := args[3]
 
 	if opts.publicKeyFile == "" && len(expectedFingerprints) == 1 && expectedFingerprints[0] == "any" {
