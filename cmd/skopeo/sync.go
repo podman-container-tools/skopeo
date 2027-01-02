@@ -278,7 +278,7 @@ func imagesToCopyFromDir(dirPath string) ([]types.ImageReference, error) {
 // It returns a repository descriptors slice with as many elements as the images
 // found and any error encountered. Each element of the slice is a list of
 // image references, to be used as sync source.
-func imagesToCopyFromRegistry(registryName string, cfg registrySyncConfig, sourceCtx types.SystemContext) ([]repoDescriptor, error) {
+func imagesToCopyFromRegistry(registryName string, cfg registrySyncConfig, sourceCtx types.SystemContext, keepGoing bool) ([]repoDescriptor, error) {
 	serverCtx := &sourceCtx
 	// override ctx with per-registryName options
 	serverCtx.DockerCertPath = cfg.CertDir
@@ -340,6 +340,9 @@ func imagesToCopyFromRegistry(registryName string, cfg registrySyncConfig, sourc
 			repoLogger.Info("Querying registry for image tags")
 			sourceReferences, err = imagesToCopyFromRepo(serverCtx, repoRef)
 			if err != nil {
+				if !keepGoing {
+					return repoDescList, err
+				}
 				repoLogger.Error("Error processing repo, skipping", "err", err)
 				continue
 			}
@@ -359,9 +362,15 @@ func imagesToCopyFromRegistry(registryName string, cfg registrySyncConfig, sourc
 	{
 		filterCollection, err := tagRegexFilterCollection(cfg.ImagesByTagRegex)
 		if err != nil {
+			if !keepGoing {
+				return repoDescList, err
+			}
 			slog.Error(err.Error())
 		} else {
-			additionalRepoDescList := filterSourceReferences(serverCtx, registryName, filterCollection)
+			additionalRepoDescList, err := filterSourceReferences(serverCtx, registryName, filterCollection, keepGoing)
+			if err != nil {
+				return repoDescList, err
+			}
 			repoDescList = append(repoDescList, additionalRepoDescList...)
 		}
 	}
@@ -370,9 +379,15 @@ func imagesToCopyFromRegistry(registryName string, cfg registrySyncConfig, sourc
 	{
 		filterCollection, err := semverFilterCollection(cfg.ImagesBySemver)
 		if err != nil {
+			if !keepGoing {
+				return repoDescList, err
+			}
 			slog.Error(err.Error())
 		} else {
-			additionalRepoDescList := filterSourceReferences(serverCtx, registryName, filterCollection)
+			additionalRepoDescList, err := filterSourceReferences(serverCtx, registryName, filterCollection, keepGoing)
+			if err != nil {
+				return repoDescList, err
+			}
 			repoDescList = append(repoDescList, additionalRepoDescList...)
 		}
 	}
@@ -389,8 +404,8 @@ type filterCollection map[string]filterFunc
 
 // filterSourceReferences lists tags for images specified in the collection and
 // filters them using assigned filter functions.
-// It returns a list of repoDescriptors.
-func filterSourceReferences(sys *types.SystemContext, registryName string, collection filterCollection) []repoDescriptor {
+// It returns a list of repoDescriptors and any error encountered.
+func filterSourceReferences(sys *types.SystemContext, registryName string, collection filterCollection, keepGoing bool) ([]repoDescriptor, error) {
 	var repoDescList []repoDescriptor
 	for repoName, filter := range collection {
 		logger := slog.With("repo", repoName, "registry", registryName)
@@ -408,6 +423,9 @@ func filterSourceReferences(sys *types.SystemContext, registryName string, colle
 		logger.Info("Querying registry for image tags")
 		sourceReferences, err = imagesToCopyFromRepo(sys, repoRef)
 		if err != nil {
+			if !keepGoing {
+				return repoDescList, err
+			}
 			logger.Error("Error processing repo, skipping", "err", err)
 			continue
 		}
@@ -429,7 +447,7 @@ func filterSourceReferences(sys *types.SystemContext, registryName string, colle
 			Context:   sys,
 		})
 	}
-	return repoDescList
+	return repoDescList, nil
 }
 
 // tagRegexFilterCollection converts a map of (repository name, tag regex) pairs
@@ -495,7 +513,7 @@ func semverFilterCollection(collection map[string]string) (filterCollection, err
 // It returns a slice of repository descriptors, where each descriptor is a
 // list of tagged image references to be used as sync source, and any error
 // encountered.
-func imagesToCopy(source string, transport string, sourceCtx *types.SystemContext) ([]repoDescriptor, error) {
+func imagesToCopy(source string, transport string, sourceCtx *types.SystemContext, keepGoing bool) ([]repoDescriptor, error) {
 	var descriptors []repoDescriptor
 
 	switch transport {
@@ -551,7 +569,7 @@ func imagesToCopy(source string, transport string, sourceCtx *types.SystemContex
 			return descriptors, err
 		}
 		for registryName, registryConfig := range cfg {
-			descs, err := imagesToCopyFromRegistry(registryName, registryConfig, *sourceCtx)
+			descs, err := imagesToCopyFromRegistry(registryName, registryConfig, *sourceCtx, keepGoing)
 			if err != nil {
 				return descriptors, fmt.Errorf("retrieving list of images from registry %q: %w", registryName, err)
 			}
@@ -615,7 +633,7 @@ func (opts *syncOptions) run(args []string, stdout io.Writer) (retErr error) {
 	sourceArg := args[0]
 	var srcRepoList []repoDescriptor
 	if err = retry.IfNecessary(ctx, func() error {
-		srcRepoList, err = imagesToCopy(sourceArg, opts.source, sourceCtx)
+		srcRepoList, err = imagesToCopy(sourceArg, opts.source, sourceCtx, opts.keepGoing)
 		return err
 	}, opts.retryOpts); err != nil {
 		return err
