@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -59,6 +61,20 @@ func TestSync(t *testing.T) {
 
 	// FIXME: Much more test coverage
 	// Actual feature tests exist in integration and systemtest
+}
+
+func TestSyncDryRunDoesNotCreateDestinationDirectory(t *testing.T) {
+	tmpDir := t.TempDir()
+	yamlPath := filepath.Join(tmpDir, "sync.yaml")
+	err := os.WriteFile(yamlPath, []byte("example.com:\n  images:\n    repo:\n      - latest\n"), 0o600)
+	require.NoError(t, err)
+	destDir := filepath.Join(tmpDir, "dest")
+
+	out, err := runSkopeo("--insecure-policy", "sync", "--dry-run", "--src", "yaml", "--dest", "dir", yamlPath, destDir)
+	require.NoError(t, err, out)
+
+	_, err = os.Stat(destDir)
+	assert.True(t, os.IsNotExist(err), "dry-run must not create destination directory %q", destDir)
 }
 
 // TestSyncTLSPrecedence validates the interactions of tls-verify in YAML and --src-tls-verify in the CLI.

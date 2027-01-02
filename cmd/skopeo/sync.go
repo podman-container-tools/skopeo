@@ -165,8 +165,9 @@ func parseRepositoryReference(input string) (reference.Named, error) {
 
 // destinationReference creates an image reference using the provided transport.
 // It returns a image reference to be used as destination of an image copy and
-// any error encountered.
-func destinationReference(destination string, transport string) (types.ImageReference, error) {
+// any error encountered. In dry-run mode, a directory destination returns a nil
+// reference because resolving it requires the destination directories to exist.
+func destinationReference(destination string, transport string, dryRun bool) (types.ImageReference, error) {
 	var imageTransport types.ImageTransport
 
 	switch transport {
@@ -180,6 +181,9 @@ func destinationReference(destination string, transport string) (types.ImageRefe
 		}
 		if !os.IsNotExist(err) {
 			return nil, fmt.Errorf("using destination directory: %w", err)
+		}
+		if dryRun {
+			return nil, nil
 		}
 		// the directory holding the image must be created here
 		if err = os.MkdirAll(destination, 0o755); err != nil {
@@ -677,12 +681,17 @@ func (opts *syncOptions) run(args []string, stdout io.Writer) (retErr error) {
 				destSuffix = path.Base(destSuffix)
 			}
 
-			destRef, err := destinationReference(path.Join(destination, destSuffix)+opts.appendSuffix, opts.destination)
+			destPath := path.Join(destination, destSuffix) + opts.appendSuffix
+			destRef, err := destinationReference(destPath, opts.destination, opts.dryRun)
 			if err != nil {
 				return err
 			}
+			destName := directory.Transport.Name() + ":" + destPath
+			if destRef != nil {
+				destName = transports.ImageName(destRef)
+			}
 
-			fromToFields := slog.With("from", transports.ImageName(ref), "to", transports.ImageName(destRef))
+			fromToFields := slog.With("from", transports.ImageName(ref), "to", destName)
 			if opts.dryRun {
 				fromToFields.Info(fmt.Sprintf("Would have copied image ref %d/%d", counter+1, len(srcRepo.ImageRefs)))
 			} else {
