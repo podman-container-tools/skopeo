@@ -89,7 +89,7 @@ images:
 			), &cfg)
 			require.NoError(t, err)
 
-			descs, err := imagesToCopyFromRegistry("example.com", cfg, *sourceCtx)
+			descs, err := imagesToCopyFromRegistry("example.com", cfg, *sourceCtx, false)
 			require.NoError(t, err)
 			require.NotEmpty(t, descs)
 			ctx := descs[0].Context
@@ -98,4 +98,23 @@ images:
 			assert.Equal(t, tt.wantDaemonSkip, ctx.DockerDaemonInsecureSkipTLSVerify)
 		})
 	}
+}
+
+// TestSyncInvalidFilterConfig checks that an invalid images-by-tag-regex configuration
+// is returned as an error unless keep-going is set.
+func TestSyncInvalidFilterConfig(t *testing.T) {
+	var cfg registrySyncConfig
+	err := yaml.Load([]byte(`
+images-by-tag-regex:
+  repo: "["
+`), &cfg)
+	require.NoError(t, err)
+
+	var sourceCtx types.SystemContext
+	_, err = imagesToCopyFromRegistry("example.com", cfg, sourceCtx, false)
+	assert.Error(t, err)
+
+	descs, err := imagesToCopyFromRegistry("example.com", cfg, sourceCtx, true)
+	require.NoError(t, err)
+	assert.Empty(t, descs)
 }
